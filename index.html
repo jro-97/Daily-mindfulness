@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Daily Inspiration & Challenge</title>
+  <style>
+    :root{ --bg:#0b1220; --panel:#0f172a; --text:#e5e7eb; --muted:#94a3b8; --line:#1f2937; --accent:#8b5cf6; }
+    *{ box-sizing:border-box }
+    body{ margin:0; font-family: system-ui, -apple-system, Segoe UI, Inter, Roboto, Arial; background:var(--bg); color:var(--text); }
+    header{ position:sticky; top:0; z-index:5; padding:18px 14px; border-bottom:1px solid var(--line); background:linear-gradient(180deg,#0b1220 0%,#0b1220cc 100%); backdrop-filter: blur(6px); }
+    h1{ margin:0 0 4px; font-size:20px }
+    .sub{ color:var(--muted); font-size:12px }
+    .wrap{ max-width:900px; margin:0 auto; padding:18px; display:grid; gap:16px }
+    .card{ background:var(--panel); border:1px solid var(--line); border-radius:16px; box-shadow: 0 10px 30px rgba(0,0,0,.25) }
+    .body{ padding:16px }
+    .row{ display:flex; gap:10px; align-items:center; flex-wrap:wrap }
+    .grow{ flex:1 }
+    .btn{ display:inline-flex; align-items:center; gap:8px; background:var(--accent); color:#111; font-weight:600; border:none; border-radius:12px; padding:10px 14px; cursor:pointer }
+    .btn.secondary{ background:#0b1220; color:var(--text); border:1px solid var(--line) }
+    .btn.small{ padding:6px 10px; font-size:12px }
+    .meta{ color:#a3a3a3; font-size:12px }
+    .quote{ font-size:22px; line-height:1.4 }
+    .author{ margin-top:8px; color:#cbd5e1; font-size:14px }
+    .tag{ font-size:11px; border:1px solid var(--line); padding:4px 8px; border-radius:999px; color:#cbd5e1 }
+    .tags{ display:flex; gap:6px; flex-wrap:wrap; margin-top:10px }
+    .grid2{ display:grid; gap:14px; grid-template-columns: 2fr 1fr }
+    @media (max-width: 800px){ .grid2{ grid-template-columns: 1fr } }
+    .challenge{ font-size:16px; line-height:1.5 }
+    .streak{ font-variant-numeric: tabular-nums }
+    footer{ padding:20px; text-align:center; color:#94a3b8; font-size:12px }
+
+    /* Theme accents by practice family */
+    .theme-breath{ --accent:#60a5fa }
+    .theme-attention{ --accent:#22d3ee }
+    .theme-compassion{ --accent:#f59e0b }
+    .theme-gratitude{ --accent:#34d399 }
+    .theme-acceptance{ --accent:#f97316 }
+    .theme-body{ --accent:#a78bfa }
+    .theme-interconnection{ --accent:#f472b6 }
+
+    /* Gentle pulsing circle for a breathing cue */
+    .pulse{
+      width: 64px; height: 64px; border-radius: 999px; border:2px solid var(--accent);
+      animation: pulse 6s ease-in-out infinite; margin-left:auto
+    }
+    @media (prefers-reduced-motion: reduce){ .pulse{ animation:none } }
+    @keyframes pulse{ 0%{ transform:scale(1) } 50%{ transform:scale(1.15) } 100%{ transform:scale(1) } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Daily Inspiration & Challenge</h1>
+    <div class="sub">Public‑domain wisdom (Taoism · Early Buddhist · Zen) + a matching, gentle practice for today.</div>
+  </header>
+
+  <div class="wrap" id="app">
+    <section class="card">
+      <div class="body row">
+        <div class="grow">
+          <div class="meta" id="today"></div>
+          <div class="meta">Tradition: <span id="tradition">—</span> · Theme: <span id="theme">—</span></div>
+        </div>
+        <button class="btn secondary small" id="toggleTheme">Toggle light/dark</button>
+        <button class="btn secondary small" id="toggleAPI">API: <span id="apiState">ON</span></button>
+      </div>
+    </section>
+
+    <section class="card" id="inspoCard">
+      <div class="body">
+        <div class="quote" id="quote">Loading…</div>
+        <div class="author" id="author"></div>
+        <div class="tags" id="tags"></div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn secondary small" id="saveFav">☆ Save</button>
+          <button class="btn secondary small" id="copyQuote">Copy</button>
+          <div class="meta" id="source"></div>
+          <div class="pulse" title="Breathing cue"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="body grid2">
+        <div>
+          <h3 style="margin:0 0 8px">Today’s Challenge</h3>
+          <div class="challenge" id="challenge">…</div>
+          <div class="row" style="margin-top:10px">
+            <button class="btn" id="markDone">Mark Done</button>
+            <button class="btn secondary" id="swapChallenge">Swap</button>
+            <div class="meta streak">Streak: <span id="streak">0</span> days</div>
+          </div>
+        </div>
+        <div>
+          <h3 style="margin:0 0 8px">Favorites</h3>
+          <div class="meta">Saved quotes live here.</div>
+          <div id="favs" class="meta" style="margin-top:6px"></div>
+          <div class="row" style="margin-top:8px">
+            <button class="btn secondary small" id="exportFavs">Export</button>
+            <button class="btn secondary small" id="importFavs">Import</button>
+            <input type="file" id="favFile" accept="application/json" style="display:none"/>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <footer>Single‑file app. Edit the INSPIRATIONS and CHALLENGES arrays in the JS below to customize. Public‑domain sources only.</footer>
+
+<script>
+// ------------- Settings & Storage -------------------------------------------
+const store = {
+  get(k, d){ try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } },
+  set(k, v){ localStorage.setItem(k, JSON.stringify(v)) }
+};
+
+const SETTINGS = store.get('mf_settings', { theme:'dark', api:true });
+updateTheme(SETTINGS.theme);
+
+// ------------- Public‑domain Inspirations (starter pack) ---------------------
+// Each item: id, text, author, tradition, practice_family, tags[], source, paired_challenge(optional)
+// Prioritize Taoism + Early Buddhist + Zen
+const INSPIRATIONS = [
+  { id:'tao_01', tradition:'Taoism', author:'Laozi · Tao Te Ching (Legge, PD)', practice_family:'attention', tags:['simplicity','non-striving','presence'], source:'Public domain translation',
+    text:'He who knows that enough is enough will always have enough.' ,
+    paired_challenge:'At one decision point today, pause and ask: "Is what I have enough?" Then choose the simpler option.' },
+  { id:'tao_02', tradition:'Taoism', author:'Laozi · Tao Te Ching (Legge, PD)', practice_family:'acceptance', tags:['wu‑wei','flow','softness'], source:'Public domain translation',
+    text:'Nothing is softer than water, yet nothing overcomes the hard more than it.' },
+  { id:'tao_03', tradition:'Taoism', author:'Laozi · Tao Te Ching (Legge, PD)', practice_family:'attention', tags:['humility','emptiness','presence'], source:'Public domain translation',
+    text:'To the mind that is still, the whole universe surrenders.' },
+
+  { id:'bud_01', tradition:'Early Buddhist', author:'Dhammapada (Müller, PD)', practice_family:'attention', tags:['present‑moment','watchfulness'], source:'Public domain translation',
+    text:'The vigilant do not die; the heedless are as if dead already.' },
+  { id:'bud_02', tradition:'Early Buddhist', author:'Dhammapada (Müller, PD)', practice_family:'compassion', tags:['non‑harm','kindness'], source:'Public domain translation',
+    text:'Hatred is never appeased by hatred in this world; by non‑hatred alone is hatred appeased.' ,
+    paired_challenge:'When irritation arises today, silently repeat: "Non‑hatred." Offer one kind word instead of a sharp one.' },
+  { id:'bud_03', tradition:'Early Buddhist', author:'Dhammapada (Müller, PD)', practice_family:'attention', tags:['thoughts','intention'], source:'Public domain translation',
+    text:'All that we are is the result of what we have thought.' },
+
+  { id:'zen_01', tradition:'Zen', author:'Zen teaching (PD aphorism)', practice_family:'breath', tags:['breath','presence'], source:'Traditional saying',
+    text:'Feel the in‑breath and the out‑breath, just as they are.' },
+  { id:'zen_02', tradition:'Zen', author:'Huineng (Platform Sutra, PD tr.)', practice_family:'attention', tags:['directness','presence'], source:'Public domain translation',
+    text:'Originally there is not a single thing; where can dust alight?' },
+  { id:'zen_03', tradition:'Zen', author:'Basho (haiku, PD)', practice_family:'attention', tags:['sound','presence'], source:'Public domain translation',
+    text:'Old pond — a frog jumps in — sound of water.' },
+
+  // Stoic seasoning (also PD), in case APIs fail and rotation needs variety
+  { id:'sto_01', tradition:'Stoicism', author:'Marcus Aurelius · Meditations (Long, PD)', practice_family:'acceptance', tags:['change','impermanence'], source:'Public domain translation',
+    text:'All is flux; you yourself are made of change.' },
+  { id:'sto_02', tradition:'Stoicism', author:'Epictetus · Enchiridion (Long, PD)', practice_family:'acceptance', tags:['control','response'], source:'Public domain translation',
+    text:'Some things are in our control and others not.' }
+];
+
+// ------------- Challenge templates (auto‑matched by tags/practice) ----------
+const CHALLENGES = [
+  { text:'Before opening email or messages, take three slow breaths.', tags:['breath','presence'], practice_family:'breath', level:'easy' },
+  { text:'At lunch, do a 2‑minute head‑to‑toe body scan.', tags:['body','attention'], practice_family:'body', level:'easy' },
+  { text:'When plans change today, label it "change" and soften your shoulders.', tags:['impermanence','acceptance'], practice_family:'acceptance', level:'easy' },
+  { text:'Offer 90 seconds of goodwill to yourself, a friend, and a stranger.', tags:['kindness','non‑hatred','compassion'], practice_family:'compassion', level:'medium' },
+  { text:'Notice three sounds fully before you answer the next call.', tags:['sound','presence'], practice_family:'attention', level:'easy' },
+  { text:'Write three lines of gratitude about something ordinary.', tags:['gratitude'], practice_family:'gratitude', level:'easy' },
+  { text:'For one routine task, move at half speed and stay with the sensations.', tags:['presence','body'], practice_family:'attention', level:'easy' }
+];
+
+// ------------- Helpers -------------------------------------------------------
+const el = id => document.getElementById(id);
+const todayStr = new Date().toLocaleDateString(undefined, { weekday:'long', month:'long', day:'numeric', year:'numeric' });
+el('today').textContent = todayStr;
+
+function dayIndex(){
+  const base = new Date('2020-01-01T00:00:00Z').getTime();
+  const now = new Date();
+  const tz = now.getTimezoneOffset();
+  const ms = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - tz*60*1000; // normalize
+  return Math.floor((ms - base)/86400000);
+}
+
+function updateTheme(mode){
+  document.documentElement.dataset.theme = mode;
+  if(mode === 'light'){
+    document.documentElement.style.setProperty('--bg','#f8fafc');
+    document.documentElement.style.setProperty('--panel','#ffffff');
+    document.documentElement.style.setProperty('--text','#0f172a');
+    document.documentElement.style.setProperty('--muted','#64748b');
+    document.documentElement.style.setProperty('--line','#e5e7eb');
+  } else {
+    document.documentElement.style.setProperty('--bg','#0b1220');
+    document.documentElement.style.setProperty('--panel','#0f172a');
+    document.documentElement.style.setProperty('--text','#e5e7eb');
+    document.documentElement.style.setProperty('--muted','#94a3b8');
+    document.documentElement.style.setProperty('--line','#1f2937');
+  }
+}
+
+// ------------- API layer (optional) -----------------------------------------
+async function fetchFromAPIs(){
+  // Try Quotable first (open, CORS enabled), then ZenQuotes as fallback
+  // We keep this very simple and filter later.
+  try {
+    const r = await fetch('https://api.quotable.io/random?tags=wisdom|life');
+    if(r.ok){ const j = await r.json(); return { text:j.content, author:j.author, tags:['attention'], tradition:'—', source:'Quotable API' }; }
+  } catch{}
+  try {
+    const r = await fetch('https://zenquotes.io/api/random');
+    if(r.ok){ const j = await r.json(); const q = Array.isArray(j)? j[0]: j; return { text:q.q, author:q.a, tags:['attention'], tradition:'—', source:'ZenQuotes API' }; }
+  } catch{}
+  return null; // no API
+}
+
+function classify(item){
+  // Lightweight keyword mapping to suggest a practice family & tags
+  const t = (item.text||'').toLowerCase();
+  const has = k=> t.includes(k);
+  if(has('breath')||has('breathe')) return { family:'breath', tags:['breath','presence'] };
+  if(has('compassion')||has('kindness')||has('love')) return { family:'compassion', tags:['kindness','compassion'] };
+  if(has('gratitude')||has('thank')) return { family:'gratitude', tags:['gratitude'] };
+  if(has('body')||has('sensation')) return { family:'body', tags:['body','attention'] };
+  if(has('change')||has('impermanence')||has('control')) return { family:'acceptance', tags:['impermanence','acceptance'] };
+  return { family:'attention', tags:['presence'] };
+}
+
+function themeClass(fam){
+  return {
+    breath:'theme-breath', attention:'theme-attention', compassion:'theme-compassion',
+    gratitude:'theme-gratitude', acceptance:'theme-acceptance', body:'theme-body', interconnection:'theme-interconnection'
+  }[fam] || 'theme-attention';
+}
+
+function pickChallengeFor(inspo){
+  if(inspo.paired_challenge) return inspo.paired_challenge;
+  const fam = inspo.practice_family;
+  const tagset = new Set(inspo.tags||[]);
+  const cands = CHALLENGES.filter(c => c.practice_family===fam || c.tags.some(t => tagset.has(t)));
+  if(!cands.length) return 'Take three mindful breaths before your next task.';
+  const idx = Math.abs(hash(inspo.id || inspo.text)) % cands.length;
+  return cands[idx].text;
+}
+
+function hash(str){ let h=0; for(let i=0;i<str.length;i++){ h = (h<<5)-h + str.charCodeAt(i); h|=0; } return h; }
+
+// ------------- Main daily selection -----------------------------------------
+async function selectToday(){
+  const key = 'mf_today_'+new Date().toISOString().slice(0,10);
+  let today = store.get(key, null);
+  if(today){ return today; }
+
+  let item = null;
+  if(SETTINGS.api){ item = await fetchFromAPIs(); }
+  if(item){
+    const cls = classify(item);
+    item.practice_family = cls.family; item.tags = Array.from(new Set([...(item.tags||[]), ...cls.tags]));
+    item.id = 'api_'+Date.now();
+  } else {
+    const idx = dayIndex() % INSPIRATIONS.length;
+    item = { ...INSPIRATIONS[idx] };
+  }
+
+  const challenge = pickChallengeFor(item);
+  today = { item, challenge };
+  store.set(key, today);
+  return today;
+}
+
+// ------------- Render & actions ---------------------------------------------
+function render({ item, challenge }){
+  // Theme by practice family
+  document.body.classList.remove('theme-breath','theme-attention','theme-compassion','theme-gratitude','theme-acceptance','theme-body','theme-interconnection');
+  document.body.classList.add(themeClass(item.practice_family||'attention'));
+
+  el('quote').textContent = '“'+item.text+'”';
+  el('author').textContent = item.author || '—';
+  el('tradition').textContent = item.tradition || '—';
+  el('theme').textContent = (item.practice_family || 'attention');
+  el('source').textContent = item.source ? 'Source: '+item.source : '';
+  const tags = el('tags'); tags.innerHTML = '';
+  (item.tags||[]).forEach(t => { const span = document.createElement('span'); span.className='tag'; span.textContent=t; tags.appendChild(span); });
+  el('challenge').textContent = challenge;
+  updateStreak();
+  renderFavs();
+}
+
+function updateStreak(){
+  const s = store.get('mf_streak', { last:'', count:0 });
+  const today = new Date().toISOString().slice(0,10);
+  el('streak').textContent = s.count || 0;
+}
+
+el('markDone').onclick = () => {
+  const today = new Date().toISOString().slice(0,10);
+  let s = store.get('mf_streak', { last:'', count:0 });
+  if(s.last !== today){
+    const y = new Date(Date.now()-86400000).toISOString().slice(0,10);
+    if(s.last === y) s.count = (s.count||0) + 1; else s.count = 1;
+    s.last = today; store.set('mf_streak', s); el('streak').textContent = s.count;
+  }
+};
+
+el('swapChallenge').onclick = async () => {
+  const key = 'mf_today_'+new Date().toISOString().slice(0,10);
+  let today = store.get(key, null);
+  if(!today){ today = await selectToday(); }
+  // Cycle deterministically through candidates
+  const item = today.item;
+  const fam = item.practice_family; const tagset = new Set(item.tags||[]);
+  const cands = CHALLENGES.filter(c => c.practice_family===fam || c.tags.some(t => tagset.has(t)));
+  if(!cands.length) return;
+  const currentIdx = cands.findIndex(c => c.text === today.challenge);
+  const next = cands[(currentIdx+1) % cands.length].text;
+  today.challenge = next; store.set(key, today); el('challenge').textContent = next;
+};
+
+el('saveFav').onclick = () => {
+  const todayKey = 'mf_today_'+new Date().toISOString().slice(0,10);
+  const { item } = store.get(todayKey, {item:null});
+  if(!item) return;
+  let favs = store.get('mf_favs', []);
+  if(!favs.find(f => f.text === item.text && f.author === item.author)){
+    favs.unshift({ text:item.text, author:item.author, tradition:item.tradition||'', practice_family:item.practice_family||'', date:new Date().toISOString().slice(0,10) });
+    store.set('mf_favs', favs);
+    renderFavs();
+  }
+};
+
+function renderFavs(){
+  const favs = store.get('mf_favs', []);
+  if(!favs.length){ el('favs').textContent = '— none yet —'; return; }
+  el('favs').innerHTML = favs.slice(0,5).map(f => `• “${f.text}” — ${f.author}`).join('<br>');
+}
+
+el('copyQuote').onclick = () => {
+  const q = el('quote').textContent; const a = el('author').textContent; const c = el('challenge').textContent;
+  const t = `${q}\n— ${a}\n\nToday’s challenge: ${c}`;
+  navigator.clipboard.writeText(t).then(()=>{ el('copyQuote').textContent = 'Copied!'; setTimeout(()=>el('copyQuote').textContent='Copy', 1200); });
+};
+
+el('exportFavs').onclick = () => {
+  const blob = new Blob([JSON.stringify({ favorites: store.get('mf_favs', []) }, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download='mindful-favorites.json'; a.click(); URL.revokeObjectURL(url);
+};
+
+el('importFavs').onclick = () => el('favFile').click();
+el('favFile').onchange = async (e)=>{
+  const file = e.target.files[0]; if(!file) return; const text = await file.text();
+  try{ const data = JSON.parse(text); if(Array.isArray(data.favorites)){ store.set('mf_favs', data.favorites); renderFavs(); } else alert('Invalid favorites file.'); }catch{ alert('Invalid JSON.'); }
+};
+
+// Settings toggles
+el('toggleTheme').onclick = () => { SETTINGS.theme = (SETTINGS.theme==='dark'?'light':'dark'); store.set('mf_settings', SETTINGS); updateTheme(SETTINGS.theme); };
+const apiState = el('apiState'); apiState.textContent = SETTINGS.api ? 'ON' : 'OFF';
+el('toggleAPI').onclick = () => { SETTINGS.api = !SETTINGS.api; apiState.textContent = SETTINGS.api ? 'ON':'OFF'; store.set('mf_settings', SETTINGS); location.reload(); };
+
+// ------------- Boot ----------------------------------------------------------
+selectToday().then(render);
+</script>
+</body>
+</html>
